@@ -164,13 +164,6 @@ class _DashboardPageState extends State<DashboardPage>
                             subtitle: 'View and manage sessions',
                             onTap: () => Get.toNamed(AppRoutes.bookings),
                           ),
-                          _CardButton(
-                            color: Colors.amber.shade700,
-                            icon: Icons.star_border_rounded,
-                            title: 'Explore Top Tutors',
-                            subtitle: 'Popular tutors this week',
-                            onTap: () => Get.toNamed(AppRoutes.tutors),
-                          ),
                         ],
                       ),
                     ),

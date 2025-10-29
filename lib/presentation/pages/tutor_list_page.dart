@@ -52,7 +52,7 @@ class _TutorListPageState extends State<TutorListPage> {
                                 },
                               ),
                         filled: true,
-                        fillColor: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.4),
+                        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(28),
                           borderSide: BorderSide.none,
@@ -67,28 +67,7 @@ class _TutorListPageState extends State<TutorListPage> {
                       textInputAction: TextInputAction.search,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: const Icon(Icons.tune, size: 18),
-                    label: const Text('Filters'),
-                    onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        builder: (ctx) => Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              Text('Filters (coming soon)'),
-                              SizedBox(height: 8),
-                              Text('You can filter by subject, timezone, rating in a future iteration.'),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  )
+                  // Filters temporarily removed until we add more useful criteria (e.g., subject, availability)
                 ],
               ),
             ),
@@ -110,7 +89,7 @@ class _TutorListPageState extends State<TutorListPage> {
                         child: ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                           leading: CircleAvatar(
-                            backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(0.12),
+                            backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
                             child: Icon(Icons.person_outline, color: Theme.of(context).colorScheme.primary),
                           ),
                           title: Text(tutor.name, maxLines: 1, overflow: TextOverflow.ellipsis),

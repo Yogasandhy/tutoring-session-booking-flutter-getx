@@ -5,10 +5,12 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/app_routes.dart';
 import '../../data/models/user_model.dart';
+import '../../data/datasources/hive_cache_service.dart';
 
 class AuthController extends GetxController {
   final fb.FirebaseAuth _auth = fb.FirebaseAuth.instance;
   final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final HiveCacheService _cache = Get.find();
 
   Rxn<fb.User> firebaseUser = Rxn<fb.User>();
   Rxn<UserModel> profile = Rxn<UserModel>();
@@ -22,17 +24,29 @@ class AuthController extends GetxController {
     ever<fb.User?>(firebaseUser, (user) async {
       if (user == null) {
         profile.value = null;
+        // Clear only user cache on signed-out state
+        try {
+          await _cache.clearUser();
+        } catch (_) {}
         if (Get.currentRoute != AppRoutes.login) {
           Get.offAllNamed(AppRoutes.login);
         }
       } else {
-        // Load profile (handle rules errors gracefully)
+        // Load cached profile first for fast-first-paint/offline
+        try {
+          final cached = _cache.loadUser();
+          if (cached != null) profile.value = cached;
+        } catch (_) {}
+
+        // Load profile from Firestore (handle rules errors gracefully)
         try {
           final doc = await _db.collection('users').doc(user.uid).get();
           if (doc.exists) {
             profile.value = UserModel.fromMap(doc.id, doc.data()!);
-            // Sync role/profile if a tutors/{uid} doc exists
-            await _ensureTutorConsistency(user);
+            // Save to cache
+            try {
+              await _cache.saveUser(profile.value!);
+            } catch (_) {}
             // Ensure we navigate away from /login when already authenticated
             _routeByRole();
           } else {
@@ -92,7 +106,9 @@ class AuthController extends GetxController {
           final doc = await _db.collection('users').doc(user.uid).get();
           if (doc.exists) {
             profile.value = UserModel.fromMap(doc.id, doc.data()!);
-            await _ensureTutorConsistency(user);
+            try {
+              await _cache.saveUser(profile.value!);
+            } catch (_) {}
             _routeByRole();
             return true;
           } else {
@@ -140,6 +156,12 @@ class AuthController extends GetxController {
       error.value = '';
       await _auth.createUserWithEmailAndPassword(email: email, password: password);
       await ensureProfile(role: role, timezone: timezone, name: name);
+      // ensureProfile sets profile; persist to cache
+      if (profile.value != null) {
+        try {
+          await _cache.saveUser(profile.value!);
+        } catch (_) {}
+      }
       _routeByRole();
       return true;
     } on fb.FirebaseAuthException catch (e) {
@@ -182,7 +204,9 @@ class AuthController extends GetxController {
       final snap = await _db.collection('users').doc(user.uid).get();
       if (snap.exists) {
         profile.value = UserModel.fromMap(snap.id, snap.data()!);
-        await _ensureTutorConsistency(user);
+        try {
+          await _cache.saveUser(profile.value!);
+        } catch (_) {}
         _routeByRole();
         return true;
       } else {
@@ -235,54 +259,15 @@ class AuthController extends GetxController {
   }
 
   Future<void> signOut() async {
+    final uid = firebaseUser.value?.uid;
     await _auth.signOut();
-    Get.offAllNamed(AppRoutes.login);
-  }
-
-  // If profile role is tutor, ensure tutors/{uid} exists and has key fields.
-  // Do NOT auto-promote parents to tutor to avoid role drift.
-  Future<void> _ensureTutorConsistency(fb.User user) async {
+    // Clear user and that user's bookings cache on sign out
     try {
-      // Guard: only run when the user role is explicitly tutor
-      if (profile.value == null || profile.value!.role != 'tutor') {
-        return;
+      await _cache.clearUser();
+      if (uid != null) {
+        await _cache.clearBookings(uid);
       }
-      final tDocRef = _db.collection('tutors').doc(user.uid);
-      final tSnap = await tDocRef.get();
-      if (!tSnap.exists) {
-        // Create tutor doc if missing so parents can discover this tutor
-        await tDocRef.set({
-          'userId': user.uid,
-          'name': profile.value?.name.isNotEmpty == true
-              ? profile.value!.name
-              : (user.displayName ?? user.email ?? 'Tutor'),
-          'subject': 'General',
-          'timezone': profile.value?.timezone ?? DateTime.now().timeZoneName,
-        }, SetOptions(merge: true));
-      }
-
-      if ((await tDocRef.get()).exists) {
-        // Ensure tutor doc has minimal fields
-        final data = (await tDocRef.get()).data()!;
-        final updates = <String, dynamic>{};
-        if ((data['userId'] as String?) != user.uid) updates['userId'] = user.uid;
-        if ((data['name'] as String?) == null || (data['name'] as String?)!.isEmpty) {
-          updates['name'] = profile.value?.name.isNotEmpty == true
-              ? profile.value!.name
-              : (user.displayName ?? user.email ?? 'Tutor');
-        }
-        if ((data['timezone'] as String?) == null || (data['timezone'] as String?)!.isEmpty) {
-          updates['timezone'] = profile.value?.timezone ?? DateTime.now().timeZoneName;
-        }
-        if ((data['subject'] as String?) == null || (data['subject'] as String?)!.isEmpty) {
-          updates['subject'] = 'General';
-        }
-        if (updates.isNotEmpty) {
-          await tDocRef.set(updates, SetOptions(merge: true));
-        }
-      }
-    } catch (_) {
-      // Best-effort sync; ignore if restricted by rules in prototype
-    }
+    } catch (_) {}
+    Get.offAllNamed(AppRoutes.login);
   }
 }

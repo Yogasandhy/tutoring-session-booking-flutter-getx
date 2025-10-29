@@ -11,15 +11,15 @@ class TutorRepository {
 
   // Tutors list
   Stream<List<TutorModel>> streamTutors({String? search}) {
-    final col = _fs.col('tutors');
-    Query<Map<String, dynamic>> q = col;
-    if (search != null && search.trim().isNotEmpty) {
-      // Simple naive search by name/subject (requires composite index for real apps)
-      q = q.where('name', isGreaterThanOrEqualTo: search).where('name', isLessThan: '${search}z');
-    }
-    return q.snapshots().map((s) => s.docs
-        .map((d) => TutorModel.fromMap(d.id, d.data()))
-        .toList());
+    // Stream all tutors and filter client-side to avoid range queries/index requirements
+    return _fs.col('tutors').snapshots().map((s) {
+      final list = s.docs.map((d) => TutorModel.fromMap(d.id, d.data())).toList();
+      final q = (search ?? '').trim().toLowerCase();
+      if (q.isEmpty) return list;
+      return list
+          .where((t) => t.name.toLowerCase().contains(q) || t.subject.toLowerCase().contains(q))
+          .toList();
+    });
   }
 
   // Availability windows for a tutor (subcollection)
@@ -44,11 +44,19 @@ class TutorRepository {
 
       // Client-side filters and sorting
       final now = DateTime.now().toUtc();
-      final filtered = list
-          .where((w) => w.startUTC.isAfter(now))
-          .toList()
-        ..sort((a, b) => a.startUTC.compareTo(b.startUTC));
-      return filtered;
+      if (onlyOpen) {
+        // Show upcoming open windows only, sorted ascending
+        final upcoming = list.where((w) => w.startUTC.isAfter(now)).toList()
+          ..sort((a, b) => a.startUTC.compareTo(b.startUTC));
+        return upcoming;
+      } else {
+        // Show both upcoming and past when viewing all availability
+        final upcoming = list.where((w) => w.startUTC.isAfter(now)).toList()
+          ..sort((a, b) => a.startUTC.compareTo(b.startUTC));
+        final past = list.where((w) => !w.startUTC.isAfter(now)).toList()
+          ..sort((a, b) => b.startUTC.compareTo(a.startUTC));
+        return [...upcoming, ...past];
+      }
     });
   }
 
@@ -106,23 +114,27 @@ class TutorRepository {
     return _fs
         .col('sessions')
         .where('tutorId', isEqualTo: tutorId)
-        .orderBy('startUTC')
         .snapshots()
-        .map((s) => s.docs.map((d) {
-              final data = d.data();
-              final startTs = data['startUTC'] as Timestamp?;
-              final endTs = data['endUTC'] as Timestamp?;
-              return SessionModel(
-                id: d.id,
-                tutorId: data['tutorId'] ?? tutorId,
-                startUTC: (startTs ?? Timestamp.now()).toDate().toUtc(),
-                endUTC: (endTs ?? Timestamp.now()).toDate().toUtc(),
-                status: data['status'] ?? 'scheduled',
-                capacity: data['capacity'] ?? 1,
-                parentId: data['parentId'],
-                studentName: data['studentName'],
-              );
-            }).toList());
+        .map((s) {
+          final list = s.docs.map((d) {
+            final data = d.data();
+            final startTs = data['startUTC'] as Timestamp?;
+            final endTs = data['endUTC'] as Timestamp?;
+            return SessionModel(
+              id: d.id,
+              tutorId: data['tutorId'] ?? tutorId,
+              startUTC: (startTs ?? Timestamp.now()).toDate().toUtc(),
+              endUTC: (endTs ?? Timestamp.now()).toDate().toUtc(),
+              status: data['status'] ?? 'scheduled',
+              capacity: data['capacity'] ?? 1,
+              parentId: data['parentId'],
+              studentName: data['studentName'],
+            );
+          }).toList();
+          // Sort sessions by start time ascending
+          list.sort((a, b) => a.startUTC.compareTo(b.startUTC));
+          return list;
+        });
   }
 
   Future<void> cancelSession(String sessionId) async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+// Removed flutter_signin_button; using a network image for the Google icon as requested.
 import 'package:get/get.dart';
 
 import '../../core/app_routes.dart';
@@ -175,7 +176,12 @@ class _LoginPageState extends State<LoginPage> {
                                     );
                                   }
                                 },
-                          icon: const Icon(Icons.login),
+                          icon: Image.network(
+                            'https://image.similarpng.com/file/similarpng/very-thumbnail/2020/06/Logo-google-icon-PNG.png',
+                            width: 18,
+                            height: 18,
+                            errorBuilder: (_, __, ___) => const Icon(Icons.login),
+                          ),
                           label: const Text('Continue with Google'),
                         ),
                       ),

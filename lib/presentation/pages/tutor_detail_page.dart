@@ -153,41 +153,64 @@ class _TutorDetailPageState extends State<TutorDetailPage> {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
       builder: (context) => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Confirm booking',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${TimeUtils.formatLocal(slot.startUTC)} - ${TimeUtils.formatLocal(slot.endUTC)}',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _studentNameCtrl,
-              decoration: const InputDecoration(labelText: 'Student name'),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            String value = _studentNameCtrl.text.trim();
+            bool isDefault = value.toLowerCase() == 'student';
+            bool isValid = value.isNotEmpty && !isDefault;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('Cancel'),
+                Text(
+                  'Confirm booking',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('Confirm'),
+                const SizedBox(height: 8),
+                Text(
+                  '${TimeUtils.formatLocal(slot.startUTC)} - ${TimeUtils.formatLocal(slot.endUTC)}',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _studentNameCtrl,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Student name',
+                    helperText: 'Please enter the student\'s name',
+                    errorText: (!isValid)
+                        ? (value.isEmpty
+                            ? 'Student name is required'
+                            : "Please change the default 'Student' name")
+                        : null,
+                  ),
+                  textInputAction: TextInputAction.done,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: isValid ? () => Navigator.pop(context, true) : null,
+                      child: const Text('Confirm'),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
+            );
+          },
         ),
       ),
     );

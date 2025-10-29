@@ -8,32 +8,35 @@ class BookingRepository {
   BookingRepository(this._fs);
 
   Stream<List<BookingModel>> streamParentBookings(String parentId) {
-    final q = _fs.col('bookings').where('parentId', isEqualTo: parentId);
-    return q.snapshots().map((s) {
-      final list = s.docs.map((d) {
-        final data = d.data();
-        final startTs = data['startUTC'] as Timestamp?;
-        final endTs = data['endUTC'] as Timestamp?;
-        final createdTs = data['createdAt'] as Timestamp?;
-        return BookingModel(
-          id: d.id,
-          sessionId: data['sessionId'] ?? '',
-          tutorId: data['tutorId'] ?? '',
-          tutorName: data['tutorName'] as String?,
-          parentId: data['parentId'] ?? parentId,
-          studentName: data['studentName'] ?? '',
-          startUTC: (startTs ?? Timestamp.now()).toDate().toUtc(),
-          endUTC: (endTs ?? Timestamp.now()).toDate().toUtc(),
-          status: data['status'] ?? 'confirmed',
-          createdAt: (createdTs ?? Timestamp.now()).toDate().toUtc(),
-          clientRequestId: data['clientRequestId'],
-          availabilityWindowId: data['availabilityWindowId'] as String?,
-        );
-      }).toList();
-      // Sort client-side by start time to avoid composite index requirement
-      list.sort((a, b) => a.startUTC.compareTo(b.startUTC));
-      return list;
-    });
+    return _fs
+        .col('bookings')
+        .where('parentId', isEqualTo: parentId)
+        .snapshots()
+        .map((s) {
+          final list = s.docs.map((d) {
+            final data = d.data();
+            final startTs = data['startUTC'] as Timestamp?;
+            final endTs = data['endUTC'] as Timestamp?;
+            final createdTs = data['createdAt'] as Timestamp?;
+            return BookingModel(
+              id: d.id,
+              sessionId: data['sessionId'] ?? '',
+              tutorId: data['tutorId'] ?? '',
+              tutorName: data['tutorName'] as String?,
+              parentId: data['parentId'] ?? parentId,
+              studentName: data['studentName'] ?? '',
+              startUTC: (startTs ?? Timestamp.now()).toDate().toUtc(),
+              endUTC: (endTs ?? Timestamp.now()).toDate().toUtc(),
+              status: data['status'] ?? 'confirmed',
+              createdAt: (createdTs ?? Timestamp.now()).toDate().toUtc(),
+              clientRequestId: data['clientRequestId'],
+              availabilityWindowId: data['availabilityWindowId'] as String?,
+            );
+          }).toList();
+          // Sort client-side by start time ascending
+          list.sort((a, b) => a.startUTC.compareTo(b.startUTC));
+          return list;
+        });
   }
 
   Future<String> createBooking({

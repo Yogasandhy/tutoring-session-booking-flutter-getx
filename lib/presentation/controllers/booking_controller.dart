@@ -5,11 +5,13 @@ import '../../data/models/booking_model.dart';
 import '../../data/repositories/booking_repository.dart';
 import '../../data/repositories/tutor_repository.dart';
 import 'auth_controller.dart';
+import '../../data/datasources/hive_cache_service.dart';
 
 class BookingController extends GetxController {
   final BookingRepository _bookingRepo;
   final TutorRepository _tutorRepo;
   final AuthController _auth;
+  final HiveCacheService _cache = Get.find();
 
   BookingController(this._bookingRepo, this._tutorRepo, this._auth);
 
@@ -23,7 +25,19 @@ class BookingController extends GetxController {
   void bindMyBookings() {
     final uid = _auth.firebaseUser.value?.uid;
     if (uid == null) return;
-    _bookingRepo.streamParentBookings(uid).listen((list) => myBookings.assignAll(list));
+    // Load cached bookings first for fast-first-paint/offline
+    try {
+      final cached = _cache.loadBookings(uid);
+      if (cached.isNotEmpty) myBookings.assignAll(cached);
+    } catch (_) {}
+
+    _bookingRepo.streamParentBookings(uid).listen((list) async {
+      myBookings.assignAll(list);
+      // Save a small slice for offline use
+      try {
+        await _cache.saveBookings(uid, list, limit: 20);
+      } catch (_) {}
+    });
   }
 
   void loadTutorSlots(String tutorId) {
